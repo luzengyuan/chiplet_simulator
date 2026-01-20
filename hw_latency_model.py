@@ -92,6 +92,16 @@ class HwLatencyModel:
             cycles = per_tile * tiles
             return OpLatencyResult(cycles=cycles, detail=f"compute: {per_tile}*tiles({tiles})")
 
+        if op == "ccl_allgather":
+            # A simple compute proxy: tiles ~ max(in0,in1,out)
+            in0 = int(op_param.get("in0_size", 0))      
+            in1 = int(op_param.get("in1_size", 0))
+            out = int(op_param.get("out_size", 0))
+            tiles = max(in0, in1, out)
+            per_tile = int(self.sys_cfg.compute_per_tile)
+            cycles = per_tile * tiles
+            return OpLatencyResult(cycles=cycles, detail=f"compute: {per_tile}*tiles({tiles})")
+
         if op == "sync":
             # Barrier itself has no intrinsic work here; waiting is modeled by the simulator.
             return OpLatencyResult(cycles=0, detail="sync: 0 cycles (barrier wait handled by simulator)")

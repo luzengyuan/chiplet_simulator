@@ -48,6 +48,8 @@ def pick_time_cols(df: pd.DataFrame) -> Tuple[str, str]:
 def normalize_op_name(op: str) -> str:
     op = (op or "").strip().lower()
     # Map common variants to a few buckets for coloring
+    if op.startswith("ccl"):
+        return "ccl"
     if op.startswith("matmul") or op.startswith("gemm"):
         return "matmul"
     if op.startswith("load") or op.startswith("dma_rd") or op.startswith("read"):
@@ -56,8 +58,8 @@ def normalize_op_name(op: str) -> str:
         return "store"
     if op.startswith("softmax"):
         return "softmax"
-    if op.startswith("sync") or op.startswith("barrier") or op.startswith("allreduce"):
-        return "sync"
+#    if op.startswith("sync") or op.startswith("barrier"):
+#        return "sync"
     if op == "":
         return "unknown"
     return op
@@ -124,6 +126,7 @@ def run_plot() -> None:
         "softmax": "tab:purple",
         "sync": "tab:red",
         "compute": "tab:green",
+        "ccl": "tab:blue", 
         "unknown": "gray",
     }
 
@@ -198,7 +201,7 @@ def run_plot() -> None:
     # Legend (only show buckets that appear)
     present = set(normalize_op_name(str(x)) for x in df["op"].tolist())
     legend_handles = []
-    for k in ["load", "matmul", "softmax", "store", "sync", "unknown"]:
+    for k in ["load", "ccl", "matmul", "softmax", "store", "sync", "unknown"]:
         if k in present:
             legend_handles.append(Patch(facecolor=colors[k], edgecolor="black", label=k))
     if legend_handles:

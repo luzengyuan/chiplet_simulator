@@ -244,7 +244,7 @@ def main() -> None:
         "chiplet_behavior_plot.py",
         "--csv", out_csv,
         "--out", out_png,
-        "--no_show",
+     #   "--no_show",
     ]
     cbp.run_plot()
 
