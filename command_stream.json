@@ -1,0 +1,31 @@
+{
+  "cores": {
+    "0": [
+      { "op": "load",    "out_size": 2 },
+      { "op": "compute", "in0_size": 2, "in1_size": 2, "out_size": 1 },
+      { "op": "store",   "in0_size": 1 },
+      { "op": "sync",    "sync_id": 0 },
+      { "op": "load",    "out_size": 3 },
+      { "op": "compute", "in0_size": 3, "in1_size": 3, "out_size": 2 },
+      { "op": "store",   "in0_size": 2 }
+    ],
+    "1": [
+      { "op": "sync",    "sync_id": 0 },
+      { "op": "load",    "out_size": 1 },
+      { "op": "compute", "in0_size": 1, "in1_size": 1, "out_size": 4 },
+      { "op": "store",   "in0_size": 4 }
+    ],
+    "2": [
+      { "op": "load",    "out_size": 1 },
+      { "op": "compute", "in0_size": 1, "in1_size": 1, "out_size": 2 },
+      { "op": "sync",    "sync_id": 1 },
+      { "op": "store",   "in0_size": 2 }
+    ],
+    "3": [
+      { "op": "sync",    "sync_id": 1 },
+      { "op": "load",    "out_size": 4 },
+      { "op": "compute", "in0_size": 4, "in1_size": 4, "out_size": 1 },
+      { "op": "store",   "in0_size": 1 }
+    ]
+  }
+}
