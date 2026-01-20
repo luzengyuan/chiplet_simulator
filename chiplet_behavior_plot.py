@@ -1,18 +1,27 @@
-# chiplet_behavior_plot.py
+# plot_core_behavior.py
 #
-# Plot a timeline (Gantt-style) from chiplet_behavior.csv produced by your simulator.
+# Plot per-core (chiplet-as-core) behavior timeline from chiplet_behavior.csv.
+# This is a cleaned-up, "refer-to chiplet_behavior_plot.py" style script:
+# - takes CSV filename from command line
+# - outputs a PNG
+# - shows sync wait clearly (sync bars span arrival->release; wait_ns is annotated)
 #
 # Usage:
-#   python chiplet_behavior_plot.py --csv /mnt/data/chiplet_behavior.csv
-#   python chiplet_behavior_plot.py --csv /mnt/data/chiplet_behavior.csv --out timeline.png --title "My Run"
+#   python plot_core_behavior.py --csv /mnt/data/chiplet_behavior.csv
+#   python plot_core_behavior.py --csv /mnt/data/chiplet_behavior.csv --out core_timeline.png
+#   python plot_core_behavior.py --csv /mnt/data/chiplet_behavior.csv --out core_timeline.png --title "TP4 Prefill"
+#
+# Expected CSV columns (your simulator format):
+#   core_id, op_index, op, start_ns, end_ns, latency_ns, wait_ns, in0_size, in1_size, out_size, sync_id
 #
 # Notes:
-# - Expects columns like:
-#   core_id, op_index, op, start_ns, end_ns, latency_ns, wait_ns, ..., sync_id
-# - If your CSV uses different time column names, adjust TIME_COLS below.
+# - If your CSV uses different time column names, add them to TIME_COLS_CANDIDATES.
+
+from __future__ import annotations
 
 import argparse
 import os
+from typing import Tuple, Dict
 
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -26,51 +35,103 @@ TIME_COLS_CANDIDATES = [
 ]
 
 
-def _pick_time_cols(df: pd.DataFrame) -> tuple[str, str]:
+def pick_time_cols(df: pd.DataFrame) -> Tuple[str, str]:
     for s, e in TIME_COLS_CANDIDATES:
         if s in df.columns and e in df.columns:
             return s, e
     raise ValueError(
-        f"Cannot find time columns. Tried: {TIME_COLS_CANDIDATES}. "
-        f"CSV columns: {list(df.columns)}"
+        f"Cannot find time columns. Tried {TIME_COLS_CANDIDATES}. "
+        f"Found columns: {list(df.columns)}"
     )
 
 
-def main() -> None:
+def normalize_op_name(op: str) -> str:
+    op = (op or "").strip().lower()
+    # Map common variants to a few buckets for coloring
+    if op.startswith("matmul") or op.startswith("gemm"):
+        return "matmul"
+    if op.startswith("load") or op.startswith("dma_rd") or op.startswith("read"):
+        return "load"
+    if op.startswith("store") or op.startswith("dma_wr") or op.startswith("write"):
+        return "store"
+    if op.startswith("softmax"):
+        return "softmax"
+    if op.startswith("sync") or op.startswith("barrier") or op.startswith("allreduce"):
+        return "sync"
+    if op == "":
+        return "unknown"
+    return op
+
+
+def make_label(row: pd.Series) -> str:
+    op = str(row.get("op", "op"))
+    op_norm = normalize_op_name(op)
+
+    if op_norm == "sync":
+        sid = row.get("sync_id", "")
+        if pd.notna(sid) and str(sid).strip() != "":
+            try:
+                sid_i = int(float(sid))
+                return f"sync[{sid_i}]"
+            except Exception:
+                return f"sync[{sid}]"
+        return "sync"
+
+    # For other ops, keep it short but informative
+    # If sizes exist, append compact "(in0,in1,out)".
+    in0 = row.get("in0_size", "")
+    in1 = row.get("in1_size", "")
+    out = row.get("out_size", "")
+    if any(pd.notna(x) and str(x).strip() != "" for x in [in0, in1, out]):
+        return f"{op} ({in0},{in1},{out})"
+    return op
+
+
+def run_plot() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", required=True, help="Path to chiplet_behavior.csv")
-    ap.add_argument("--out", default="", help="Output PNG filename (default: derived from CSV name)")
-    ap.add_argument("--title", default="Chiplet/Core behavior timeline", help="Plot title")
-    ap.add_argument("--time_unit", default="ns", help="Label for x-axis (e.g., ns, us, cycles)")
-    ap.add_argument("--min_bar", type=float, default=0.2, help="Minimum visible bar width")
+    ap.add_argument("--out", default="", help="Output PNG path (default: <csvbase>_timeline.png)")
+    ap.add_argument("--title", default="Core behavior timeline", help="Plot title")
+    ap.add_argument("--time_unit", default="ns", help="X-axis unit label")
+    ap.add_argument("--min_bar", type=float, default=0.15, help="Minimum visible bar width for 0-duration ops")
+    ap.add_argument("--no_show", action="store_true", help="Do not open an interactive window (still saves PNG)")
+    ap.add_argument("--label", action="store_true", help="Draw text labels on bars (can be cluttered)")
+    ap.add_argument("--annotate_sync_wait", action="store_true", help="Annotate sync wait_ns on sync bars")
     args = ap.parse_args()
 
     df = pd.read_csv(args.csv)
 
-    # Choose time columns
-    start_col, end_col = _pick_time_cols(df)
+    # Basic validation
+    if "core_id" not in df.columns or "op" not in df.columns:
+        raise ValueError(f"CSV must contain at least core_id and op. Columns: {list(df.columns)}")
 
-    # Pick op index column if present (for stable ordering)
-    op_idx_col = "op_index" if "op_index" in df.columns else ("op_idx" if "op_idx" in df.columns else None)
+    start_col, end_col = pick_time_cols(df)
 
+    # Stable ordering
     sort_cols = ["core_id", start_col]
-    if op_idx_col:
-        sort_cols.append(op_idx_col)
-
+    if "op_index" in df.columns:
+        sort_cols.append("op_index")
     df = df.sort_values(sort_cols).reset_index(drop=True)
 
-    cores = sorted(df["core_id"].unique())
-    bar_height = 0.35
+    cores = sorted(df["core_id"].astype(int).unique().tolist())
 
-    fig, ax = plt.subplots(figsize=(14, max(4, 0.9 * len(cores) + 2)))
-
-    # Operation → color (matches your quad_core_barrier_plot.py style)
-    op_colors = {
+    # Color scheme (op buckets)
+    # Keep it simple and readable.
+    colors: Dict[str, str] = {
         "load": "tab:blue",
-        "compute": "tab:green",
         "store": "tab:orange",
+        "matmul": "tab:green",
+        "softmax": "tab:purple",
         "sync": "tab:red",
+        "compute": "tab:green",
+        "unknown": "gray",
     }
+
+    # Figure sizing
+    fig_h = max(4.5, 0.85 * len(cores) + 1.5)
+    fig, ax = plt.subplots(figsize=(15, fig_h))
+
+    bar_h = 0.35
 
     # Draw bars
     for _, r in df.iterrows():
@@ -78,60 +139,76 @@ def main() -> None:
         start = float(r[start_col])
         end = float(r[end_col])
         dur = max(0.0, end - start)
+        visible_dur = dur if dur > 0 else args.min_bar
 
-        op = str(r.get("op", "")).lower()
-        visible_dur = dur if dur > 0 else float(args.min_bar)
+        op_raw = str(r.get("op", "unknown"))
+        op_bucket = normalize_op_name(op_raw)
+        color = colors.get(op_bucket, "gray")
 
         ax.barh(
             y=core,
             width=visible_dur,
             left=start,
-            height=bar_height,
-            color=op_colors.get(op, "gray"),
+            height=bar_h,
+            color=color,
             edgecolor="black",
+            linewidth=0.6,
         )
 
-        # Label: include sync_id if present
-        label = op if op else "op"
-        if op == "sync" and "sync_id" in df.columns:
-            sid = r["sync_id"]
-            if pd.notna(sid) and str(sid).strip() != "":
-                try:
-                    label = f"sync[{int(float(sid))}]"
-                except Exception:
-                    label = f"sync[{sid}]"
+        # Optional labels
+        if args.label:
+            label = make_label(r)
+            ax.text(
+                start + max(0.05, visible_dur * 0.03),
+                core,
+                label,
+                va="center",
+                ha="left",
+                fontsize=7.5,
+                clip_on=True,
+            )
 
-        ax.text(
-            start + max(0.1, visible_dur * 0.04),
-            core,
-            label,
-            va="center",
-            ha="left",
-            fontsize=8,
-            clip_on=True,
-        )
+        # Optional sync wait annotation
+        if args.annotate_sync_wait and op_bucket == "sync" and "wait_ns" in df.columns:
+            try:
+                wait = float(r.get("wait_ns", 0.0))
+            except Exception:
+                wait = 0.0
+            if wait > 0:
+                ax.text(
+                    start + visible_dur * 0.55,
+                    core + bar_h * 0.55,
+                    f"wait {wait:.2f}",
+                    va="bottom",
+                    ha="center",
+                    fontsize=7,
+                    clip_on=True,
+                )
 
-    # Axis formatting
+    # Axes formatting
     ax.set_yticks(cores)
     ax.set_yticklabels([f"Core {c}" for c in cores])
     ax.set_xlabel(f"Time ({args.time_unit})")
     ax.set_ylabel("Core ID")
     ax.set_title(args.title)
 
-    # No grid / dashed lines
+    # No grid (matches your preference)
     ax.grid(False)
 
-    # Legend
-    legend_handles = [
-        Patch(facecolor=color, edgecolor="black", label=op)
-        for op, color in op_colors.items()
-    ]
-    ax.legend(handles=legend_handles, title="Operation", loc="upper right")
+    # Legend (only show buckets that appear)
+    present = set(normalize_op_name(str(x)) for x in df["op"].tolist())
+    legend_handles = []
+    for k in ["load", "matmul", "softmax", "store", "sync", "unknown"]:
+        if k in present:
+            legend_handles.append(Patch(facecolor=colors[k], edgecolor="black", label=k))
+    if legend_handles:
+        ax.legend(handles=legend_handles, title="Op type", loc="upper right")
 
-    # X limits with padding
+    # X-limits with padding
     xmin = float(df[start_col].min())
     xmax = float(df[end_col].max())
-    pad = max(1.0, 0.02 * (xmax - xmin)) if xmax > xmin else 1.0
+    span = xmax - xmin
+    pad = max(1.0, 0.02 * span) if span > 0 else 1.0
     ax.set_xlim(xmin - pad, xmax + pad)
 
     plt.tight_layout()
@@ -143,8 +220,11 @@ def main() -> None:
         out_png = f"{base}_timeline.png"
 
     plt.savefig(out_png, dpi=300, bbox_inches="tight")
-    plt.show()
+    print(f"Saved plot to: {out_png}")
+
+    if not args.no_show:
+        plt.show()
 
 
 if __name__ == "__main__":
-    main()
+    run_plot()

@@ -70,6 +70,28 @@ class HwLatencyModel:
             cycles = per_tile * tiles
             return OpLatencyResult(cycles=cycles, detail=f"compute: {per_tile}*tiles({tiles})")
 
+        if op == "matmul_q_tp_heads" or op == "matmul_k_tp_heads" or op == "matmul_v_tp_heads" \
+            or op == "matmul_score_local" or op == "matmul_atten_local" or op == "matmul_oproj_partial" \
+                or op == "matmul_upproj_col_tp" or op == "matmul_dwnproj_partial":
+            # A simple compute proxy: tiles ~ max(in0,in1,out)
+            in0 = int(op_param.get("in0_size", 0))
+            in1 = int(op_param.get("in1_size", 0))
+            out = int(op_param.get("out_size", 0))
+            tiles = max(in0, in1, out)
+            per_tile = int(self.sys_cfg.compute_per_tile)
+            cycles = per_tile * tiles
+            return OpLatencyResult(cycles=cycles, detail=f"compute: {per_tile}*tiles({tiles})")
+
+        if op == "softmax_local":
+            # A simple compute proxy: tiles ~ max(in0,in1,out)
+            in0 = int(op_param.get("in0_size", 0))      
+            in1 = int(op_param.get("in1_size", 0))
+            out = int(op_param.get("out_size", 0))
+            tiles = max(in0, in1, out)
+            per_tile = int(self.sys_cfg.compute_per_tile)
+            cycles = per_tile * tiles
+            return OpLatencyResult(cycles=cycles, detail=f"compute: {per_tile}*tiles({tiles})")
+
         if op == "sync":
             # Barrier itself has no intrinsic work here; waiting is modeled by the simulator.
             return OpLatencyResult(cycles=0, detail="sync: 0 cycles (barrier wait handled by simulator)")

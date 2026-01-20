@@ -24,7 +24,9 @@ Design choices:
 from __future__ import annotations
 
 import argparse
+import os
 import csv
+import sys
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Set
 
@@ -32,6 +34,7 @@ from program_loader_v1 import Program, load_command_stream
 from system_config import SysConfig
 from hw_latency_model import HwLatencyModel
 
+import chiplet_behavior_plot as cbp
 
 @dataclass
 class CoreState:
@@ -215,22 +218,35 @@ def write_csv(path: str, records: List[Dict[str, object]]) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--system", default="system_config.json", help="Path to system_config.json")
-    ap.add_argument("--commands", default="command_stream.json", help="Path to command_stream.json")
-    ap.add_argument("--out", default="chiplet_behavior.csv", help="Output CSV path")
+    ap.add_argument("--system", default="system_config.json",
+                    help="Path to system_config.json")
+    ap.add_argument("--commands", default="command_stream.json",
+                    help="Path to command_stream.json")
     args = ap.parse_args()
+
+    # Derive output CSV name from commands file
+    cmd_base = os.path.splitext(os.path.basename(args.commands))[0]
+    out_csv = f"{cmd_base}.csv"
 
     sys_cfg = SysConfig.from_json(args.system)
     programs = load_command_stream(args.commands)
 
     records = simulate(sys_cfg, programs)
-    write_csv(args.out, records)
+    write_csv(out_csv, records)
 
     # A tiny summary
     max_end = max((r["end_ns"] for r in records), default=0.0)
-    print(f"Wrote {len(records)} records to {args.out}")
+    print(f"Wrote {len(records)} records to {out_csv}")
     print(f"Simulated makespan: {max_end} ns")
 
+    out_png = os.path.splitext(out_csv)[0] + ".png"
+    sys.argv = [
+        "chiplet_behavior_plot.py",
+        "--csv", out_csv,
+        "--out", out_png,
+        "--no_show",
+    ]
+    cbp.run_plot()
 
 if __name__ == "__main__":
     main()
