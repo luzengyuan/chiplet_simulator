@@ -14,7 +14,6 @@
   },
   "cores": {
     "0": [
-      { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "matmul_q_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
       { "op": "matmul_k_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
       { "op": "matmul_v_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
@@ -28,11 +27,12 @@
 
       { "op": "matmul_upproj_col_tp",   "in0_size": 8192, "in1_size": 4096,  "out_size": 8192 },
       { "op": "matmul_dwnproj_partial", "in0_size": 8192, "in1_size": 16384, "out_size": 8192 },
+
+      { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "sync", "sync_id": 200 }
     ],
 
     "1": [
-      { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "matmul_q_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
       { "op": "matmul_k_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
       { "op": "matmul_v_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
@@ -43,14 +43,15 @@
 
       { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "sync", "sync_id": 100 },
-      
+
       { "op": "matmul_upproj_col_tp",   "in0_size": 8192, "in1_size": 4096,  "out_size": 8192 },
       { "op": "matmul_dwnproj_partial", "in0_size": 8192, "in1_size": 16384, "out_size": 8192 },
+
+      { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "sync", "sync_id": 200 }
     ],
 
     "2": [
-      { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "matmul_q_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
       { "op": "matmul_k_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
       { "op": "matmul_v_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
@@ -61,14 +62,15 @@
 
       { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "sync", "sync_id": 100 },
-      
+
       { "op": "matmul_upproj_col_tp",   "in0_size": 8192, "in1_size": 4096,  "out_size": 8192 },
       { "op": "matmul_dwnproj_partial", "in0_size": 8192, "in1_size": 16384, "out_size": 8192 },
+
+      { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "sync", "sync_id": 200 }
     ],
 
     "3": [
-      { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "matmul_q_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
       { "op": "matmul_k_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
       { "op": "matmul_v_tp_heads", "in0_size": 8192, "in1_size": 4096, "out_size": 2048 },
@@ -79,9 +81,11 @@
 
       { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "sync", "sync_id": 100 },
-      
+
       { "op": "matmul_upproj_col_tp",   "in0_size": 8192, "in1_size": 4096,  "out_size": 8192 },
       { "op": "matmul_dwnproj_partial", "in0_size": 8192, "in1_size": 16384, "out_size": 8192 },
+
+      { "op": "ccl_allgather", "in0_size":  4096 },
       { "op": "sync", "sync_id": 200 }
     ]
   }
